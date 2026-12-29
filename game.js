@@ -1118,17 +1118,31 @@ function render() {
   ctx.lineTo(width, 44);
   ctx.stroke();
 
+  const { level, goalDelivered, empEnabled } = gameState.levelConfig;
+  const { delivered } = gameState.parcelStats;
+  const remaining = Math.max(0, goalDelivered - delivered);
+  const progress = Math.min(1, delivered / goalDelivered);
+
+  // Current level & level progress bar
   ctx.fillStyle = "#e6edf3";
-  ctx.font = "600 15px system-ui, sans-serif";
+  ctx.font = "600 14px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(
-    `COBALT 2 — LVL ${gameState.levelConfig.level}`,
-    24,
-    22
-  );
+  ctx.fillText(`LVL ${level}`, 20, 22);
 
-  // Selected pump status in center-left of HUD
+  const barX = 72;
+  const barY = 16;
+  const barW = 76;
+  const barH = 12;
+  ctx.fillStyle = "#21262d";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = progress >= 1 ? "#4ade80" : "#38bdf8";
+  ctx.fillRect(barX, barY, barW * progress, barH);
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  // Active pump status
   const selPump = gameObjects.screwPumps[gameState.selectedPumpIndex];
   if (selPump) {
     const deg = Math.round((selPump.angle * 180) / Math.PI);
@@ -1136,23 +1150,42 @@ function render() {
     ctx.font = "500 12px system-ui, sans-serif";
     ctx.fillText(
       `Pump: ${selPump.id} (${selPump.state.toUpperCase()}, ${deg}°)`,
-      195,
+      164,
       22
     );
   }
 
-  const { collected, transported, delivered } = gameState.parcelStats;
-  const { goalDelivered, empEnabled } = gameState.levelConfig;
+  // Switch lock status
+  const lockedSwitches = gameObjects.switches.filter(
+    (sw) => sw.lockedTimer && sw.lockedTimer > 0
+  );
+  ctx.fillStyle = lockedSwitches.length > 0 ? "#c084fc" : "#4ade80";
+  ctx.font = "500 12px system-ui, sans-serif";
+  const lockText =
+    lockedSwitches.length > 0
+      ? `Locked: ${lockedSwitches.map((s) => `${s.label} (${s.lockedTimer.toFixed(1)}s)`).join(", ")}`
+      : "Switches: OK";
+  ctx.fillText(lockText, 385, 22);
+
+  // Delivered, Remaining, EMP countdown & Tremor status
+  const empLeft = Math.max(0, gameState.empSystem.interval - gameState.empSystem.timer);
   const empText = empEnabled
-    ? `   EMP: ${Math.max(0, gameState.empSystem.interval - gameState.empSystem.timer).toFixed(1)}s`
+    ? ` | EMP: ${empLeft <= 2.5 ? "⚠ " : ""}${empLeft.toFixed(1)}s`
     : "";
+  const tremorPhase = gameState.tremorSystem.phase;
+  const tremorText =
+    tremorPhase === "warning"
+      ? " | ⚠ TREMOR"
+      : tremorPhase === "active"
+        ? " | ⚡ TREMOR"
+        : "";
 
   ctx.fillStyle = "#7dd3fc";
-  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.font = "500 12px system-ui, sans-serif";
   ctx.textAlign = "right";
   ctx.fillText(
-    `Collected: ${collected}   Transported: ${transported}   Delivered: ${delivered}/${goalDelivered}${empText}`,
-    width - 24,
+    `Delivered: ${delivered} | Remaining: ${remaining}${empText}${tremorText}`,
+    width - 20,
     22
   );
 
