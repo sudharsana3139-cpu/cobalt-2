@@ -93,6 +93,11 @@ const gameState = {
     height: canvas.height - 80,
   },
   selectedPumpIndex: 0,
+  parcelStats: {
+    collected: 0,
+    transported: 0,
+    delivered: 0,
+  },
   lastTime: 0,
   running: true,
   keys: new Set(),
@@ -286,6 +291,14 @@ function update(deltaTime) {
 
       if (Math.abs(localX) <= halfW && localY >= -halfH && localY <= halfH) {
         inPump = true;
+        if (parcel.lastPumpId !== pump.id) {
+          if (!parcel.collected) {
+            parcel.collected = true;
+            gameState.parcelStats.collected += 1;
+          }
+          parcel.lastPumpId = pump.id;
+          gameState.parcelStats.transported += 1;
+        }
         // Center parcel gently toward the screw shaft and move along pump direction
         const nextLocalX = localX * 0.85;
         const effectiveSpeed = pumpSpeed * (pump.rotationSpeed / 8) * pump.direction;
@@ -354,6 +367,9 @@ function update(deltaTime) {
       for (const cistern of gameObjects.destinationCisterns) {
         if (circleIntersectsRect(parcel, cistern)) {
           cistern.fill = Math.min(cistern.target, cistern.fill + 0.04);
+          gameState.parcelStats.delivered += 1;
+          parcel.collected = false;
+          parcel.lastPumpId = null;
           parcel.x = 192;
           parcel.y = 460;
           parcel.vx = 0;
@@ -715,6 +731,16 @@ function render() {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText("COBALT 2 — DEEP CRUST MINE", 24, 22);
+
+  const { collected, transported, delivered } = gameState.parcelStats;
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(
+    `Collected: ${collected}   Transported: ${transported}   Delivered: ${delivered}`,
+    width - 24,
+    22
+  );
 
   // Deep-crust cobalt mine environment
   drawUndergroundWalls(playArea);
