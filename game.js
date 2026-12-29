@@ -109,6 +109,13 @@ const gameState = {
     height: canvas.height - 80,
   },
   selectedPumpIndex: 0,
+  levelConfig: {
+    level: 1,
+    name: "Introductory Two-Node System",
+    goalDelivered: 5,
+    empEnabled: false,
+    tremorsEnabled: false,
+  },
   parcelStats: {
     collected: 0,
     transported: 0,
@@ -768,6 +775,40 @@ function drawDestinationCisterns() {
   }
 }
 
+function drawLevel1Guide(playArea) {
+  const { delivered } = gameState.parcelStats;
+  const { goalDelivered } = gameState.levelConfig;
+
+  let message =
+    "LEVEL 1: Use [A/D] or [←/→] (or Mouse Wheel) to rotate pumps. [Tab] switches nodes, [Click] toggles switches.";
+  let accent = "#38bdf8";
+
+  if (delivered >= goalDelivered) {
+    message = `LEVEL 1 COMPLETE! Delivered ${delivered}/${goalDelivered} water parcels to the upper cistern.`;
+    accent = "#4ade80";
+  } else if (delivered > 0) {
+    message = `LEVEL 1: Delivering water to the upper cistern (${delivered}/${goalDelivered}) — adjust pump angles if needed.`;
+    accent = "#7dd3fc";
+  }
+
+  const boxW = 720;
+  const boxH = 28;
+  const boxX = playArea.x + (playArea.width - boxW) / 2;
+  const boxY = playArea.y + 8;
+
+  ctx.fillStyle = "rgba(13, 17, 23, 0.85)";
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  ctx.fillStyle = accent;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(message, playArea.x + playArea.width / 2, boxY + boxH / 2);
+}
+
 function render() {
   const { width, height, playArea } = gameState;
 
@@ -817,6 +858,7 @@ function render() {
   drawScrewPumps();
   drawWaterParcels();
   drawDestinationCisterns();
+  drawLevel1Guide(playArea);
 
   // Play area border
   ctx.strokeStyle = "#58a6ff";
