@@ -85,6 +85,17 @@ const gameState = {
 
 window.addEventListener("keydown", (event) => {
   gameState.keys.add(event.code);
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    for (const pump of gameObjects.screwPumps) {
+      pump.active = !pump.active;
+    }
+  } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
+    gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
+  } else if (event.code === "Digit2" && gameObjects.screwPumps[1]) {
+    gameObjects.screwPumps[1].active = !gameObjects.screwPumps[1].active;
+  }
 });
 
 window.addEventListener("keyup", (event) => {
@@ -92,9 +103,84 @@ window.addEventListener("keyup", (event) => {
 });
 
 function update(deltaTime) {
+  const dt = Math.min(deltaTime, 0.05);
+  const { playArea } = gameState;
+  const gravity = 280;
+  const pumpSpeed = 95;
+
   for (const pump of gameObjects.screwPumps) {
     if (pump.active) {
-      pump.spinPhase = (pump.spinPhase + deltaTime * 8) % (Math.PI * 2);
+      pump.spinPhase = (pump.spinPhase + dt * 8) % (Math.PI * 2);
+    }
+  }
+
+  for (const parcel of gameObjects.waterParcels) {
+    let inPump = false;
+
+    for (const pump of gameObjects.screwPumps) {
+      if (!pump.active) continue;
+
+      // Transform parcel into pump's local coordinate space
+      const dx = parcel.x - pump.x;
+      const dy = parcel.y - pump.y;
+      const cos = Math.cos(-pump.angle);
+      const sin = Math.sin(-pump.angle);
+      const localX = dx * cos - dy * sin;
+      const localY = dx * sin + dy * cos;
+
+      const halfW = pump.width / 2 + parcel.radius;
+      const halfH = pump.height / 2 + parcel.radius;
+
+      if (Math.abs(localX) <= halfW && localY >= -halfH && localY <= halfH) {
+        inPump = true;
+        // Center parcel gently toward the screw shaft and lift upward
+        const nextLocalX = localX * 0.85;
+        const nextLocalY = localY - pumpSpeed * dt;
+
+        const worldCos = Math.cos(pump.angle);
+        const worldSin = Math.sin(pump.angle);
+        parcel.x = pump.x + nextLocalX * worldCos - nextLocalY * worldSin;
+        parcel.y = pump.y + nextLocalX * worldSin + nextLocalY * worldCos;
+        parcel.vx = Math.sin(pump.angle) * 40;
+        parcel.vy = -45;
+        break;
+      }
+    }
+
+    if (!inPump) {
+      parcel.vy += gravity * dt;
+      parcel.x += parcel.vx * dt;
+      parcel.y += parcel.vy * dt;
+
+      // Collide with mining platforms
+      for (const plat of environment.platforms) {
+        if (
+          parcel.vy > 0 &&
+          parcel.x >= plat.x &&
+          parcel.x <= plat.x + plat.width &&
+          parcel.y + parcel.radius >= plat.y &&
+          parcel.y - parcel.radius <= plat.y + plat.height
+        ) {
+          parcel.y = plat.y - parcel.radius;
+          parcel.vy = 0;
+          parcel.vx *= 0.9;
+        }
+      }
+
+      // Clamp to play area bounds
+      const floorY = playArea.y + playArea.height - parcel.radius;
+      if (parcel.y > floorY) {
+        parcel.y = floorY;
+        parcel.vy = 0;
+        parcel.vx *= 0.85;
+      }
+      if (parcel.x - parcel.radius < playArea.x) {
+        parcel.x = playArea.x + parcel.radius;
+        parcel.vx = Math.abs(parcel.vx) * 0.5;
+      } else if (parcel.x + parcel.radius > playArea.x + playArea.width) {
+        parcel.x = playArea.x + playArea.width - parcel.radius;
+        parcel.vx = -Math.abs(parcel.vx) * 0.5;
+      }
     }
   }
 }
