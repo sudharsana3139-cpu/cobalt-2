@@ -142,6 +142,192 @@ const gameState = {
   keys: new Set(),
 };
 
+function loadLevel(levelNumber) {
+  gameState.selectedPumpIndex = 0;
+  gameState.lastUsedSwitch = null;
+  gameState.parcelStats = { collected: 0, transported: 0, delivered: 0 };
+  gameState.empSystem.timer = 0;
+  gameState.empSystem.pulseFlash = 0;
+  gameState.tremorSystem.phase = "idle";
+  gameState.tremorSystem.timer = 0;
+
+  if (levelNumber === 2) {
+    gameState.levelConfig = {
+      level: 2,
+      name: "Multi-Node Archimedes Network",
+      goalDelivered: 8,
+      empEnabled: true,
+      tremorsEnabled: true,
+    };
+
+    gameObjects.screwPumps = [
+      {
+        id: "node-1",
+        x: 150,
+        y: 410,
+        width: 28,
+        height: 115,
+        angle: 0.35,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+      {
+        id: "node-2",
+        x: 370,
+        y: 310,
+        width: 28,
+        height: 115,
+        angle: 0.3,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+      {
+        id: "node-3",
+        x: 590,
+        y: 235,
+        width: 28,
+        height: 115,
+        angle: 0.28,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+      {
+        id: "node-4",
+        x: 780,
+        y: 175,
+        width: 28,
+        height: 115,
+        angle: -0.25,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+    ];
+
+    gameObjects.connections = [
+      { from: { x: 172, y: 356 }, to: { x: 348, y: 360 } },
+      { from: { x: 392, y: 256 }, to: { x: 568, y: 285 } },
+      { from: { x: 612, y: 185 }, to: { x: 758, y: 225 } },
+    ];
+
+    gameObjects.switches = [
+      {
+        x: 95,
+        y: 224,
+        width: 28,
+        height: 16,
+        isOn: true,
+        label: "SW-1",
+        targetPumpIds: ["node-1"],
+      },
+      {
+        x: 455,
+        y: 294,
+        width: 28,
+        height: 16,
+        isOn: true,
+        label: "SW-2",
+        targetPumpIds: ["node-2", "node-3"],
+      },
+      {
+        x: 825,
+        y: 204,
+        width: 28,
+        height: 16,
+        isOn: true,
+        label: "SW-3",
+        targetPumpIds: ["node-4"],
+      },
+    ];
+
+    gameObjects.waterParcels = [
+      { x: 130, y: 460, radius: 8, vx: 0, vy: 0 },
+      { x: 138, y: 476, radius: 8, vx: 0, vy: 0 },
+      { x: 146, y: 492, radius: 8, vx: 0, vy: 0 },
+      { x: 355, y: 360, radius: 8, vx: 0, vy: 0 },
+    ];
+  } else {
+    gameState.levelConfig = {
+      level: 1,
+      name: "Introductory Two-Node System",
+      goalDelivered: 5,
+      empEnabled: false,
+      tremorsEnabled: false,
+    };
+
+    gameObjects.screwPumps = [
+      {
+        id: "node-1",
+        x: 210,
+        y: 395,
+        width: 28,
+        height: 120,
+        angle: 0.35,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+      {
+        id: "node-2",
+        x: 510,
+        y: 235,
+        width: 28,
+        height: 130,
+        angle: -0.32,
+        spinPhase: 0,
+        rotationSpeed: 8,
+        direction: 1,
+        state: "pumping",
+        active: true,
+      },
+    ];
+
+    gameObjects.connections = [
+      { from: { x: 232, y: 338 }, to: { x: 485, y: 295 } },
+    ];
+
+    gameObjects.switches = [
+      {
+        x: 140,
+        y: 224,
+        width: 28,
+        height: 16,
+        isOn: true,
+        label: "SW-1",
+        targetPumpIds: ["node-1"],
+      },
+      {
+        x: 740,
+        y: 204,
+        width: 28,
+        height: 16,
+        isOn: true,
+        label: "SW-2",
+        targetPumpIds: ["node-2"],
+      },
+    ];
+
+    gameObjects.waterParcels = [
+      { x: 188, y: 452, radius: 8, vx: 0, vy: 0 },
+      { x: 196, y: 468, radius: 8, vx: 0, vy: 0 },
+      { x: 204, y: 484, radius: 8, vx: 0, vy: 0 },
+    ];
+  }
+}
+
 function toggleSwitch(sw) {
   if (sw.lockedTimer && sw.lockedTimer > 0) return;
   gameState.lastUsedSwitch = sw;
@@ -195,6 +381,8 @@ window.addEventListener("keydown", (event) => {
     if (pump) {
       pump.direction *= -1;
     }
+  } else if (event.code === "KeyL") {
+    loadLevel(gameState.levelConfig.level === 1 ? 2 : 1);
   } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
     gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
   } else if (event.code === "Digit2" && gameObjects.screwPumps[1]) {
