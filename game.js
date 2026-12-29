@@ -28,6 +28,47 @@ const environment = {
   ],
 };
 
+const gameObjects = {
+  screwPumps: [
+    {
+      x: 220,
+      y: 350,
+      width: 28,
+      height: 110,
+      angle: -0.35,
+      spinPhase: 0,
+      active: true,
+    },
+    {
+      x: 680,
+      y: 330,
+      width: 28,
+      height: 120,
+      angle: 0.35,
+      spinPhase: 0,
+      active: false,
+    },
+  ],
+  waterParcels: [
+    { x: 185, y: 455, radius: 8, vx: 0, vy: 0 },
+    { x: 245, y: 462, radius: 8, vx: 0, vy: 0 },
+    { x: 645, y: 465, radius: 8, vx: 0, vy: 0 },
+  ],
+  switches: [
+    { x: 140, y: 224, width: 28, height: 16, isOn: true, label: "SW-1" },
+    { x: 740, y: 204, width: 28, height: 16, isOn: false, label: "SW-2" },
+  ],
+  obstacles: [
+    { x: 430, y: 274, width: 42, height: 36, type: "rock" },
+    { x: 580, y: 384, width: 32, height: 36, type: "gate" },
+  ],
+  destinationCisterns: [
+    { x: 110, y: 76, width: 140, height: 52, fill: 0.78, target: 1.0 },
+    { x: 410, y: 76, width: 160, height: 52, fill: 0.65, target: 1.0 },
+    { x: 710, y: 76, width: 140, height: 52, fill: 0.85, target: 1.0 },
+  ],
+};
+
 const gameState = {
   width: canvas.width,
   height: canvas.height,
@@ -51,8 +92,11 @@ window.addEventListener("keyup", (event) => {
 });
 
 function update(deltaTime) {
-  // Game logic updates will go here
-  void deltaTime;
+  for (const pump of gameObjects.screwPumps) {
+    if (pump.active) {
+      pump.spinPhase = (pump.spinPhase + deltaTime * 8) % (Math.PI * 2);
+    }
+  }
 }
 
 function drawUndergroundWalls(playArea) {
@@ -221,6 +265,132 @@ function drawWaterChambers() {
   }
 }
 
+function drawScrewPumps() {
+  for (const pump of gameObjects.screwPumps) {
+    ctx.save();
+    ctx.translate(pump.x, pump.y);
+    ctx.rotate(pump.angle);
+
+    // Outer housing
+    ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
+    ctx.strokeStyle = pump.active ? "#38bdf8" : "#64748b";
+    ctx.lineWidth = 2;
+    ctx.fillRect(-pump.width / 2, -pump.height / 2, pump.width, pump.height);
+    ctx.strokeRect(-pump.width / 2, -pump.height / 2, pump.width, pump.height);
+
+    // Central shaft
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-3, -pump.height / 2 + 4, 6, pump.height - 8);
+
+    // Rotating Archimedes screw blades
+    ctx.strokeStyle = pump.active ? "#7dd3fc" : "#475569";
+    ctx.lineWidth = 2.5;
+    const step = 16;
+    const offset = (pump.spinPhase / (Math.PI * 2)) * step;
+    ctx.beginPath();
+    for (let y = -pump.height / 2 + 6 + offset; y < pump.height / 2 - 6; y += step) {
+      ctx.moveTo(-pump.width / 2 + 3, y);
+      ctx.lineTo(pump.width / 2 - 3, y + 8);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function drawWaterParcels() {
+  for (const parcel of gameObjects.waterParcels) {
+    const glow = ctx.createRadialGradient(
+      parcel.x,
+      parcel.y,
+      1,
+      parcel.x,
+      parcel.y,
+      parcel.radius * 2
+    );
+    glow.addColorStop(0, "rgba(125, 211, 252, 0.95)");
+    glow.addColorStop(0.6, "rgba(14, 165, 233, 0.65)");
+    glow.addColorStop(1, "rgba(14, 165, 233, 0)");
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(parcel.x, parcel.y, parcel.radius * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(parcel.x, parcel.y, parcel.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.arc(parcel.x - 2, parcel.y - 2, parcel.radius * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSwitches() {
+  for (const sw of gameObjects.switches) {
+    // Base pad
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(sw.x, sw.y + 8, sw.width, 8);
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sw.x, sw.y + 8, sw.width, 8);
+
+    // Lever arm
+    ctx.strokeStyle = sw.isOn ? "#22c55e" : "#ef4444";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sw.x + sw.width / 2, sw.y + 8);
+    ctx.lineTo(sw.x + (sw.isOn ? sw.width - 4 : 4), sw.y);
+    ctx.stroke();
+
+    // Indicator light
+    ctx.fillStyle = sw.isOn ? "#4ade80" : "#f87171";
+    ctx.beginPath();
+    ctx.arc(sw.x + sw.width / 2, sw.y + 12, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawObstacles() {
+  for (const obs of gameObjects.obstacles) {
+    if (obs.type === "rock") {
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.moveTo(obs.x, obs.y + obs.height);
+      ctx.lineTo(obs.x + 8, obs.y + 6);
+      ctx.lineTo(obs.x + obs.width * 0.55, obs.y);
+      ctx.lineTo(obs.x + obs.width, obs.y + 14);
+      ctx.lineTo(obs.x + obs.width - 4, obs.y + obs.height);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else {
+      // Metallic hazard gate
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+    }
+  }
+}
+
+function drawDestinationCisterns() {
+  for (const cistern of gameObjects.destinationCisterns) {
+    const pct = Math.round(cistern.fill * 100);
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${pct}%`, cistern.x + cistern.width / 2, cistern.y + cistern.height / 2);
+  }
+}
+
 function render() {
   const { width, height, playArea } = gameState;
 
@@ -252,6 +422,13 @@ function render() {
   drawUpperCisterns();
   drawMiningPlatforms(playArea);
   drawWaterChambers();
+
+  // Game objects & sprites
+  drawObstacles();
+  drawSwitches();
+  drawScrewPumps();
+  drawWaterParcels();
+  drawDestinationCisterns();
 
   // Play area border
   ctx.strokeStyle = "#58a6ff";
