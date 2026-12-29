@@ -86,6 +86,7 @@ const gameState = {
     width: canvas.width - 48,
     height: canvas.height - 80,
   },
+  selectedPumpIndex: 0,
   lastTime: 0,
   running: true,
   keys: new Set(),
@@ -99,12 +100,88 @@ window.addEventListener("keydown", (event) => {
     for (const pump of gameObjects.screwPumps) {
       pump.active = !pump.active;
     }
+  } else if (event.code === "Tab") {
+    event.preventDefault();
+    gameState.selectedPumpIndex =
+      (gameState.selectedPumpIndex + 1) % gameObjects.screwPumps.length;
+  } else if (event.code === "KeyE") {
+    // Toggle the switch closest to the currently selected screw-pump
+    const pump = gameObjects.screwPumps[gameState.selectedPumpIndex];
+    if (pump && gameObjects.switches.length > 0) {
+      let nearest = gameObjects.switches[0];
+      let bestDist = Infinity;
+      for (const sw of gameObjects.switches) {
+        const d = Math.hypot(sw.x - pump.x, sw.y - pump.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = sw;
+        }
+      }
+      nearest.isOn = !nearest.isOn;
+    }
   } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
     gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
   } else if (event.code === "Digit2" && gameObjects.screwPumps[1]) {
     gameObjects.screwPumps[1].active = !gameObjects.screwPumps[1].active;
   }
 });
+
+function getCanvasPos(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
+canvas.addEventListener("click", (event) => {
+  const pos = getCanvasPos(event);
+
+  // Check switches first
+  for (const sw of gameObjects.switches) {
+    if (
+      pos.x >= sw.x - 6 &&
+      pos.x <= sw.x + sw.width + 6 &&
+      pos.y >= sw.y - 6 &&
+      pos.y <= sw.y + sw.height + 6
+    ) {
+      sw.isOn = !sw.isOn;
+      return;
+    }
+  }
+
+  // Check screw-pumps (select and toggle active state)
+  for (let i = 0; i < gameObjects.screwPumps.length; i++) {
+    const pump = gameObjects.screwPumps[i];
+    const dx = pos.x - pump.x;
+    const dy = pos.y - pump.y;
+    const cos = Math.cos(-pump.angle);
+    const sin = Math.sin(-pump.angle);
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+
+    if (Math.abs(localX) <= pump.width / 2 + 8 && Math.abs(localY) <= pump.height / 2 + 8) {
+      if (gameState.selectedPumpIndex === i) {
+        pump.active = !pump.active;
+      } else {
+        gameState.selectedPumpIndex = i;
+      }
+      return;
+    }
+  }
+});
+
+canvas.addEventListener(
+  "wheel",
+  (event) => {
+    event.preventDefault();
+    const pump = gameObjects.screwPumps[gameState.selectedPumpIndex];
+    if (!pump) return;
+    const delta = event.deltaY > 0 ? 0.08 : -0.08;
+    pump.angle = Math.max(-1.1, Math.min(1.1, pump.angle + delta));
+  },
+  { passive: false }
+);
 
 window.addEventListener("keyup", (event) => {
   gameState.keys.delete(event.code);
@@ -115,6 +192,18 @@ function update(deltaTime) {
   const { playArea } = gameState;
   const gravity = 280;
   const pumpSpeed = 95;
+
+  // Rotate selected screw-pump with keyboard
+  const selectedPump = gameObjects.screwPumps[gameState.selectedPumpIndex];
+  if (selectedPump) {
+    const rotateSpeed = 1.4;
+    if (gameState.keys.has("ArrowLeft") || gameState.keys.has("KeyA")) {
+      selectedPump.angle = Math.max(-1.1, selectedPump.angle - rotateSpeed * dt);
+    }
+    if (gameState.keys.has("ArrowRight") || gameState.keys.has("KeyD")) {
+      selectedPump.angle = Math.min(1.1, selectedPump.angle + rotateSpeed * dt);
+    }
+  }
 
   for (const pump of gameObjects.screwPumps) {
     if (pump.active) {
@@ -411,10 +500,25 @@ function drawConnections() {
 }
 
 function drawScrewPumps() {
-  for (const pump of gameObjects.screwPumps) {
+  for (let i = 0; i < gameObjects.screwPumps.length; i++) {
+    const pump = gameObjects.screwPumps[i];
+    const isSelected = i === gameState.selectedPumpIndex;
+
     ctx.save();
     ctx.translate(pump.x, pump.y);
     ctx.rotate(pump.angle);
+
+    // Selection highlight
+    if (isSelected) {
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(
+        -pump.width / 2 - 4,
+        -pump.height / 2 - 4,
+        pump.width + 8,
+        pump.height + 8
+      );
+    }
 
     // Outer housing
     ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
