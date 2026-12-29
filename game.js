@@ -1052,23 +1052,36 @@ function drawDestinationCisterns() {
   }
 }
 
-function drawLevel1Guide(playArea) {
+function drawLevelGuide(playArea) {
   const { delivered } = gameState.parcelStats;
-  const { goalDelivered } = gameState.levelConfig;
+  const { level, goalDelivered, empEnabled } = gameState.levelConfig;
 
-  let message =
-    "LEVEL 1: Use [A/D] or [←/→] (or Mouse Wheel) to rotate pumps. [Tab] switches nodes, [Click] toggles switches.";
+  let message = "";
   let accent = "#38bdf8";
 
-  if (delivered >= goalDelivered) {
-    message = `LEVEL 1 COMPLETE! Delivered ${delivered}/${goalDelivered} water parcels to the upper cistern.`;
-    accent = "#4ade80";
-  } else if (delivered > 0) {
-    message = `LEVEL 1: Delivering water to the upper cistern (${delivered}/${goalDelivered}) — adjust pump angles if needed.`;
-    accent = "#7dd3fc";
+  if (level === 1) {
+    message =
+      "LEVEL 1: Use [A/D] or [←/→] (or Mouse Wheel) to rotate pumps. [Tab] switches nodes, [Click] toggles switches.";
+    if (delivered >= goalDelivered) {
+      message = `LEVEL 1 COMPLETE! Delivered ${delivered}/${goalDelivered}. Press [L] to advance to Level 2.`;
+      accent = "#4ade80";
+    } else if (delivered > 0) {
+      message = `LEVEL 1: Delivering water to the upper cistern (${delivered}/${goalDelivered}) — adjust pump angles if needed.`;
+      accent = "#7dd3fc";
+    }
+  } else {
+    const empLeft = Math.max(0, gameState.empSystem.interval - gameState.empSystem.timer).toFixed(1);
+    message = empEnabled
+      ? `LEVEL 2: 4-Node Network (${delivered}/${goalDelivered}) | Next EMP: ${empLeft}s | Watch for magnetic tremors!`
+      : `LEVEL 2: 4-Node Network (${delivered}/${goalDelivered})`;
+    accent = "#f59e0b";
+    if (delivered >= goalDelivered) {
+      message = `LEVEL 2 COMPLETE! Deep-crust network stabilized (${delivered}/${goalDelivered}). Press [L] to replay Level 1.`;
+      accent = "#4ade80";
+    }
   }
 
-  const boxW = 720;
+  const boxW = 760;
   const boxH = 28;
   const boxX = playArea.x + (playArea.width - boxW) / 2;
   const boxY = playArea.y + 8;
@@ -1106,17 +1119,39 @@ function render() {
   ctx.stroke();
 
   ctx.fillStyle = "#e6edf3";
-  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.font = "600 15px system-ui, sans-serif";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("COBALT 2 — DEEP CRUST MINE", 24, 22);
+  ctx.fillText(
+    `COBALT 2 — LVL ${gameState.levelConfig.level}`,
+    24,
+    22
+  );
+
+  // Selected pump status in center-left of HUD
+  const selPump = gameObjects.screwPumps[gameState.selectedPumpIndex];
+  if (selPump) {
+    const deg = Math.round((selPump.angle * 180) / Math.PI);
+    ctx.fillStyle = selPump.active ? "#4ade80" : "#94a3b8";
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.fillText(
+      `Pump: ${selPump.id} (${selPump.state.toUpperCase()}, ${deg}°)`,
+      195,
+      22
+    );
+  }
 
   const { collected, transported, delivered } = gameState.parcelStats;
+  const { goalDelivered, empEnabled } = gameState.levelConfig;
+  const empText = empEnabled
+    ? `   EMP: ${Math.max(0, gameState.empSystem.interval - gameState.empSystem.timer).toFixed(1)}s`
+    : "";
+
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "500 13px system-ui, sans-serif";
   ctx.textAlign = "right";
   ctx.fillText(
-    `Collected: ${collected}   Transported: ${transported}   Delivered: ${delivered}`,
+    `Collected: ${collected}   Transported: ${transported}   Delivered: ${delivered}/${goalDelivered}${empText}`,
     width - 24,
     22
   );
@@ -1138,7 +1173,7 @@ function render() {
   drawWaterParcels();
   drawDestinationCisterns();
   ctx.restore();
-  drawLevel1Guide(playArea);
+  drawLevelGuide(playArea);
 
   // Magnetic ore tremor warning / active indicator
   if (gameState.tremorSystem.phase !== "idle") {
