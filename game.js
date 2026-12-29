@@ -109,6 +109,8 @@ const gameState = {
     height: canvas.height - 80,
   },
   selectedPumpIndex: 0,
+  screen: "start", // "start" | "playing" | "transition" | "victory" | "lost"
+  restartButton: { x: canvas.width - 88, y: 10, width: 72, height: 24 },
   lastUsedSwitch: null,
   empSystem: {
     timer: 0,
@@ -144,7 +146,8 @@ const gameState = {
   keys: new Set(),
 };
 
-function loadLevel(levelNumber) {
+function loadLevel(levelNumber, nextScreen = "playing") {
+  gameState.screen = nextScreen;
   gameState.selectedPumpIndex = 0;
   gameState.lastUsedSwitch = null;
   gameState.parcelStats = { collected: 0, transported: 0, delivered: 0 };
@@ -389,11 +392,15 @@ window.addEventListener("keydown", (event) => {
     }
   } else if (event.code === "KeyL") {
     loadLevel(gameState.levelConfig.level === 1 ? 2 : 1);
-  } else if (event.code === "Enter" && gameState.levelConfig.status !== "playing") {
-    if (gameState.levelConfig.status === "won") {
-      loadLevel(gameState.levelConfig.level === 1 ? 2 : 1);
-    } else {
-      loadLevel(gameState.levelConfig.level);
+  } else if (event.code === "Enter" && gameState.screen !== "playing") {
+    if (gameState.screen === "start") {
+      loadLevel(1, "playing");
+    } else if (gameState.screen === "transition") {
+      loadLevel(2, "playing");
+    } else if (gameState.screen === "victory") {
+      loadLevel(1, "playing");
+    } else if (gameState.screen === "lost") {
+      loadLevel(gameState.levelConfig.level, "playing");
     }
   } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
     gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
@@ -412,6 +419,27 @@ function getCanvasPos(event) {
 
 canvas.addEventListener("click", (event) => {
   const pos = getCanvasPos(event);
+
+  // Instant Restart button in HUD
+  const btn = gameState.restartButton;
+  if (
+    pos.x >= btn.x &&
+    pos.x <= btn.x + btn.width &&
+    pos.y >= btn.y &&
+    pos.y <= btn.y + btn.height
+  ) {
+    loadLevel(gameState.levelConfig.level, "playing");
+    return;
+  }
+
+  // Click anywhere on menu/end overlay to continue
+  if (gameState.screen !== "playing") {
+    if (gameState.screen === "start") loadLevel(1, "playing");
+    else if (gameState.screen === "transition") loadLevel(2, "playing");
+    else if (gameState.screen === "victory") loadLevel(1, "playing");
+    else if (gameState.screen === "lost") loadLevel(gameState.levelConfig.level, "playing");
+    return;
+  }
 
   // Check switches first
   for (const sw of gameObjects.switches) {
@@ -504,7 +532,7 @@ function resolveCircleRectCollision(circle, rect, bounce = 0.2) {
 }
 
 function update(deltaTime) {
-  if (gameState.levelConfig.status !== "playing") return;
+  if (gameState.screen !== "playing") return;
 
   const dt = Math.min(deltaTime, 0.05);
   const { playArea } = gameState;
@@ -518,10 +546,13 @@ function update(deltaTime) {
   );
   if (gameState.parcelStats.delivered >= gameState.levelConfig.goalDelivered) {
     gameState.levelConfig.status = "won";
+    gameState.screen =
+      gameState.levelConfig.level === 1 ? "transition" : "victory";
     return;
   }
   if (gameState.levelConfig.timeRemaining <= 0) {
     gameState.levelConfig.status = "lost";
+    gameState.screen = "lost";
     return;
   }
 
@@ -1128,52 +1159,56 @@ function drawLevelGuide(playArea) {
 }
 
 function drawEndScreen(playArea) {
-  const { status, level, goalDelivered } = gameState.levelConfig;
-  if (status === "playing") return;
+  const { screen } = gameState;
+  if (screen === "playing") return;
 
-  const isWin = status === "won";
-  const boxW = 460;
-  const boxH = 150;
+  const { level, goalDelivered } = gameState.levelConfig;
+  let title = "COBALT 2 — DEEP CRUST MINE";
+  let subtitle = "Rotate Archimedes screw-pumps and toggle switches to deliver water parcels.";
+  let action = "Click or Press [Enter] to Start";
+  let accent = "#38bdf8";
+
+  if (screen === "transition") {
+    title = "LEVEL 1 COMPLETE!";
+    subtitle = `Delivered ${gameState.parcelStats.delivered}/${goalDelivered} parcels. Next: 4-Node Network with EMP & Tremors.`;
+    action = "Click or Press [Enter] for Level 2";
+    accent = "#4ade80";
+  } else if (screen === "victory") {
+    title = "VICTORY — ALL LEVELS COMPLETE!";
+    subtitle = "Deep-crust cobalt mine water network stabilized.";
+    action = "Click or Press [Enter] to Play Again";
+    accent = "#4ade80";
+  } else if (screen === "lost") {
+    title = `LEVEL ${level} FAILED`;
+    subtitle = "Time expired before the required water parcels were delivered.";
+    action = "Click or Press [Enter] to Retry";
+    accent = "#ef4444";
+  }
+
+  const boxW = 520;
+  const boxH = 160;
   const boxX = playArea.x + (playArea.width - boxW) / 2;
   const boxY = playArea.y + (playArea.height - boxH) / 2;
 
-  ctx.fillStyle = "rgba(13, 17, 23, 0.92)";
+  ctx.fillStyle = "rgba(13, 17, 23, 0.93)";
   ctx.fillRect(boxX, boxY, boxW, boxH);
-  ctx.strokeStyle = isWin ? "#4ade80" : "#ef4444";
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 2;
   ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-  ctx.fillStyle = isWin ? "#4ade80" : "#ef4444";
+  ctx.fillStyle = accent;
   ctx.font = "700 22px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(
-    isWin ? `LEVEL ${level} COMPLETE!` : `LEVEL ${level} FAILED`,
-    playArea.x + playArea.width / 2,
-    boxY + 42
-  );
+  ctx.fillText(title, playArea.x + playArea.width / 2, boxY + 44);
 
   ctx.fillStyle = "#e6edf3";
-  ctx.font = "500 14px system-ui, sans-serif";
-  ctx.fillText(
-    isWin
-      ? `Delivered ${gameState.parcelStats.delivered}/${goalDelivered} water parcels to the upper cistern.`
-      : "Time expired before the required water parcels were delivered.",
-    playArea.x + playArea.width / 2,
-    boxY + 80
-  );
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.fillText(subtitle, playArea.x + playArea.width / 2, boxY + 84);
 
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "600 13px system-ui, sans-serif";
-  ctx.fillText(
-    isWin
-      ? level === 1
-        ? "Press [Enter] to advance to Level 2"
-        : "Press [Enter] to replay Level 1"
-      : "Press [Enter] to retry this level",
-    playArea.x + playArea.width / 2,
-    boxY + 118
-  );
+  ctx.fillText(action, playArea.x + playArea.width / 2, boxY + 124);
 }
 
 function render() {
@@ -1262,9 +1297,21 @@ function render() {
   ctx.textAlign = "right";
   ctx.fillText(
     `Delivered: ${delivered} | Remaining: ${remaining}${empText}${tremorText}`,
-    width - 20,
+    width - 102,
     22
   );
+
+  // Instant Restart button
+  const btn = gameState.restartButton;
+  ctx.fillStyle = "#21262d";
+  ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+  ctx.strokeStyle = "#58a6ff";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(btn.x, btn.y, btn.width, btn.height);
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Restart", btn.x + btn.width / 2, btn.y + btn.height / 2);
 
   // Deep-crust cobalt mine environment
   ctx.save();
