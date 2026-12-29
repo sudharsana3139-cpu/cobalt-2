@@ -129,6 +129,8 @@ const gameState = {
     level: 1,
     name: "Introductory Two-Node System",
     goalDelivered: 5,
+    timeRemaining: 60,
+    status: "playing",
     empEnabled: false,
     tremorsEnabled: false,
   },
@@ -156,6 +158,8 @@ function loadLevel(levelNumber) {
       level: 2,
       name: "Multi-Node Archimedes Network",
       goalDelivered: 8,
+      timeRemaining: 90,
+      status: "playing",
       empEnabled: true,
       tremorsEnabled: true,
     };
@@ -262,6 +266,8 @@ function loadLevel(levelNumber) {
       level: 1,
       name: "Introductory Two-Node System",
       goalDelivered: 5,
+      timeRemaining: 60,
+      status: "playing",
       empEnabled: false,
       tremorsEnabled: false,
     };
@@ -383,6 +389,12 @@ window.addEventListener("keydown", (event) => {
     }
   } else if (event.code === "KeyL") {
     loadLevel(gameState.levelConfig.level === 1 ? 2 : 1);
+  } else if (event.code === "Enter" && gameState.levelConfig.status !== "playing") {
+    if (gameState.levelConfig.status === "won") {
+      loadLevel(gameState.levelConfig.level === 1 ? 2 : 1);
+    } else {
+      loadLevel(gameState.levelConfig.level);
+    }
   } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
     gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
   } else if (event.code === "Digit2" && gameObjects.screwPumps[1]) {
@@ -492,10 +504,26 @@ function resolveCircleRectCollision(circle, rect, bounce = 0.2) {
 }
 
 function update(deltaTime) {
+  if (gameState.levelConfig.status !== "playing") return;
+
   const dt = Math.min(deltaTime, 0.05);
   const { playArea } = gameState;
   const gravity = 280;
   const pumpSpeed = 95;
+
+  // Countdown level timer & check win/lose conditions
+  gameState.levelConfig.timeRemaining = Math.max(
+    0,
+    gameState.levelConfig.timeRemaining - dt
+  );
+  if (gameState.parcelStats.delivered >= gameState.levelConfig.goalDelivered) {
+    gameState.levelConfig.status = "won";
+    return;
+  }
+  if (gameState.levelConfig.timeRemaining <= 0) {
+    gameState.levelConfig.status = "lost";
+    return;
+  }
 
   // Update switch EMP lock timers
   for (const sw of gameObjects.switches) {
@@ -1099,6 +1127,55 @@ function drawLevelGuide(playArea) {
   ctx.fillText(message, playArea.x + playArea.width / 2, boxY + boxH / 2);
 }
 
+function drawEndScreen(playArea) {
+  const { status, level, goalDelivered } = gameState.levelConfig;
+  if (status === "playing") return;
+
+  const isWin = status === "won";
+  const boxW = 460;
+  const boxH = 150;
+  const boxX = playArea.x + (playArea.width - boxW) / 2;
+  const boxY = playArea.y + (playArea.height - boxH) / 2;
+
+  ctx.fillStyle = "rgba(13, 17, 23, 0.92)";
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeStyle = isWin ? "#4ade80" : "#ef4444";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  ctx.fillStyle = isWin ? "#4ade80" : "#ef4444";
+  ctx.font = "700 22px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    isWin ? `LEVEL ${level} COMPLETE!` : `LEVEL ${level} FAILED`,
+    playArea.x + playArea.width / 2,
+    boxY + 42
+  );
+
+  ctx.fillStyle = "#e6edf3";
+  ctx.font = "500 14px system-ui, sans-serif";
+  ctx.fillText(
+    isWin
+      ? `Delivered ${gameState.parcelStats.delivered}/${goalDelivered} water parcels to the upper cistern.`
+      : "Time expired before the required water parcels were delivered.",
+    playArea.x + playArea.width / 2,
+    boxY + 80
+  );
+
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.fillText(
+    isWin
+      ? level === 1
+        ? "Press [Enter] to advance to Level 2"
+        : "Press [Enter] to replay Level 1"
+      : "Press [Enter] to retry this level",
+    playArea.x + playArea.width / 2,
+    boxY + 118
+  );
+}
+
 function render() {
   const { width, height, playArea } = gameState;
 
@@ -1229,6 +1306,8 @@ function render() {
     ctx.fillStyle = `rgba(192, 132, 252, ${gameState.empSystem.pulseFlash * 0.22})`;
     ctx.fillRect(playArea.x, playArea.y, playArea.width, playArea.height);
   }
+
+  drawEndScreen(playArea);
 
   // Play area border
   ctx.strokeStyle = "#58a6ff";
