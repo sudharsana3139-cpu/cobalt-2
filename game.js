@@ -116,6 +116,15 @@ const gameState = {
     lockDuration: 4.0,
     pulseFlash: 0,
   },
+  tremorSystem: {
+    timer: 0,
+    interval: 12,
+    warningDuration: 2.5,
+    activeDuration: 3.0,
+    phase: "idle",
+    shakeX: 0,
+    shakeY: 0,
+  },
   levelConfig: {
     level: 1,
     name: "Introductory Two-Node System",
@@ -317,6 +326,41 @@ function update(deltaTime) {
       gameState.empSystem.timer = 0;
       triggerEmpPulse();
     }
+  }
+
+  // Magnetic ore tremor system (active when tremorsEnabled is true)
+  const tremor = gameState.tremorSystem;
+  if (gameState.levelConfig.tremorsEnabled) {
+    tremor.timer += dt;
+    if (tremor.phase === "idle" && tremor.timer >= tremor.interval) {
+      tremor.phase = "warning";
+      tremor.timer = 0;
+    } else if (tremor.phase === "warning" && tremor.timer >= tremor.warningDuration) {
+      tremor.phase = "active";
+      tremor.timer = 0;
+    } else if (tremor.phase === "active") {
+      tremor.shakeX = (Math.random() - 0.5) * 6;
+      tremor.shakeY = (Math.random() - 0.5) * 6;
+      // Slightly disturb pump angles and water parcels
+      for (let i = 0; i < gameObjects.screwPumps.length; i++) {
+        const pump = gameObjects.screwPumps[i];
+        const drift = (i % 2 === 0 ? 1 : -1) * 0.18 * dt;
+        pump.angle = Math.max(-1.1, Math.min(1.1, pump.angle + drift));
+      }
+      for (const parcel of gameObjects.waterParcels) {
+        parcel.vx += Math.sin(performance.now() * 0.01) * 45 * dt;
+      }
+      if (tremor.timer >= tremor.activeDuration) {
+        tremor.phase = "idle";
+        tremor.timer = 0;
+        tremor.shakeX = 0;
+        tremor.shakeY = 0;
+      }
+    }
+  } else {
+    tremor.phase = "idle";
+    tremor.shakeX = 0;
+    tremor.shakeY = 0;
   }
 
   // Rotate selected screw-pump with keyboard
@@ -890,6 +934,8 @@ function render() {
   );
 
   // Deep-crust cobalt mine environment
+  ctx.save();
+  ctx.translate(gameState.tremorSystem.shakeX, gameState.tremorSystem.shakeY);
   drawUndergroundWalls(playArea);
   drawMetallicStructures(playArea);
   drawUpperCisterns();
@@ -903,7 +949,24 @@ function render() {
   drawScrewPumps();
   drawWaterParcels();
   drawDestinationCisterns();
+  ctx.restore();
   drawLevel1Guide(playArea);
+
+  // Magnetic ore tremor warning / active indicator
+  if (gameState.tremorSystem.phase !== "idle") {
+    const isWarning = gameState.tremorSystem.phase === "warning";
+    ctx.fillStyle = isWarning ? "#f59e0b" : "#ef4444";
+    ctx.font = "700 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      isWarning
+        ? "⚠ MAGNETIC ORE TREMOR INCOMING"
+        : "⚡ MAGNETIC TREMOR ACTIVE — READJUST PUMPS!",
+      playArea.x + playArea.width / 2,
+      playArea.y + playArea.height - 16
+    );
+  }
 
   // EMP pulse flash overlay
   if (gameState.empSystem.pulseFlash > 0) {
