@@ -198,6 +198,46 @@ window.addEventListener("keyup", (event) => {
   gameState.keys.delete(event.code);
 });
 
+function circleIntersectsRect(circle, rect) {
+  const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
+  const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
+  const dx = circle.x - closestX;
+  const dy = circle.y - closestY;
+  return dx * dx + dy * dy <= circle.radius * circle.radius;
+}
+
+function resolveCircleRectCollision(circle, rect, bounce = 0.2) {
+  const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
+  const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
+  const dx = circle.x - closestX;
+  const dy = circle.y - closestY;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq > circle.radius * circle.radius) return false;
+
+  const dist = Math.sqrt(distSq);
+  if (dist === 0) {
+    // Circle center is inside rect; push out vertically
+    circle.y = rect.y - circle.radius;
+    circle.vy = -Math.abs(circle.vy) * bounce;
+    return true;
+  }
+
+  const overlap = circle.radius - dist;
+  const nx = dx / dist;
+  const ny = dy / dist;
+
+  circle.x += nx * overlap;
+  circle.y += ny * overlap;
+
+  const dot = circle.vx * nx + circle.vy * ny;
+  if (dot < 0) {
+    circle.vx -= (1 + bounce) * dot * nx;
+    circle.vy -= (1 + bounce) * dot * ny;
+  }
+  return true;
+}
+
 function update(deltaTime) {
   const dt = Math.min(deltaTime, 0.05);
   const { playArea } = gameState;
@@ -285,17 +325,14 @@ function update(deltaTime) {
 
       // Collide with mining platforms
       for (const plat of environment.platforms) {
-        if (
-          parcel.vy > 0 &&
-          parcel.x >= plat.x &&
-          parcel.x <= plat.x + plat.width &&
-          parcel.y + parcel.radius >= plat.y &&
-          parcel.y - parcel.radius <= plat.y + plat.height
-        ) {
-          parcel.y = plat.y - parcel.radius;
-          parcel.vy = 0;
-          parcel.vx *= 0.9;
+        if (resolveCircleRectCollision(parcel, plat, 0.1)) {
+          parcel.vx *= 0.92;
         }
+      }
+
+      // Collide with obstacles (rocks and gates)
+      for (const obs of gameObjects.obstacles) {
+        resolveCircleRectCollision(parcel, obs, 0.35);
       }
 
       // Clamp to play area bounds
@@ -315,12 +352,7 @@ function update(deltaTime) {
 
       // Check if parcel reached a destination cistern
       for (const cistern of gameObjects.destinationCisterns) {
-        if (
-          parcel.x >= cistern.x &&
-          parcel.x <= cistern.x + cistern.width &&
-          parcel.y >= cistern.y &&
-          parcel.y <= cistern.y + cistern.height + 24
-        ) {
+        if (circleIntersectsRect(parcel, cistern)) {
           cistern.fill = Math.min(cistern.target, cistern.fill + 0.04);
           parcel.x = 192;
           parcel.y = 460;
