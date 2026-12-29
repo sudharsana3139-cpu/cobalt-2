@@ -109,6 +109,13 @@ const gameState = {
     height: canvas.height - 80,
   },
   selectedPumpIndex: 0,
+  lastUsedSwitch: null,
+  empSystem: {
+    timer: 0,
+    interval: 10,
+    lockDuration: 4.0,
+    pulseFlash: 0,
+  },
   levelConfig: {
     level: 1,
     name: "Introductory Two-Node System",
@@ -127,6 +134,8 @@ const gameState = {
 };
 
 function toggleSwitch(sw) {
+  if (sw.lockedTimer && sw.lockedTimer > 0) return;
+  gameState.lastUsedSwitch = sw;
   sw.isOn = !sw.isOn;
   if (sw.targetPumpIds) {
     for (const pump of gameObjects.screwPumps) {
@@ -135,6 +144,14 @@ function toggleSwitch(sw) {
       }
     }
   }
+}
+
+function triggerEmpPulse() {
+  const target = gameState.lastUsedSwitch || gameObjects.switches[0];
+  if (target) {
+    target.lockedTimer = gameState.empSystem.lockDuration;
+  }
+  gameState.empSystem.pulseFlash = 1.0;
 }
 
 window.addEventListener("keydown", (event) => {
@@ -282,6 +299,25 @@ function update(deltaTime) {
   const { playArea } = gameState;
   const gravity = 280;
   const pumpSpeed = 95;
+
+  // Update switch EMP lock timers
+  for (const sw of gameObjects.switches) {
+    if (sw.lockedTimer && sw.lockedTimer > 0) {
+      sw.lockedTimer = Math.max(0, sw.lockedTimer - dt);
+    }
+  }
+
+  // Periodic EMP pulse system (active when empEnabled is true)
+  if (gameState.empSystem.pulseFlash > 0) {
+    gameState.empSystem.pulseFlash = Math.max(0, gameState.empSystem.pulseFlash - dt * 2);
+  }
+  if (gameState.levelConfig.empEnabled) {
+    gameState.empSystem.timer += dt;
+    if (gameState.empSystem.timer >= gameState.empSystem.interval) {
+      gameState.empSystem.timer = 0;
+      triggerEmpPulse();
+    }
+  }
 
   // Rotate selected screw-pump with keyboard
   const selectedPump = gameObjects.screwPumps[gameState.selectedPumpIndex];
@@ -725,13 +761,22 @@ function drawSwitches() {
     ctx.arc(sw.x + sw.width / 2, sw.y + 12, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clear ON/OFF label
-    ctx.fillStyle = sw.isOn ? "#4ade80" : "#f87171";
+    // Clear ON/OFF or EMP LOCKED label
+    const isLocked = sw.lockedTimer && sw.lockedTimer > 0;
+    if (isLocked) {
+      ctx.strokeStyle = "#c084fc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sw.x - 4, sw.y - 4, sw.width + 8, sw.height + 8);
+    }
+
+    ctx.fillStyle = isLocked ? "#c084fc" : sw.isOn ? "#4ade80" : "#f87171";
     ctx.font = "600 10px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     ctx.fillText(
-      `${sw.label}: ${sw.isOn ? "ON" : "OFF"}`,
+      isLocked
+        ? `EMP ${sw.lockedTimer.toFixed(1)}s`
+        : `${sw.label}: ${sw.isOn ? "ON" : "OFF"}`,
       sw.x + sw.width / 2,
       sw.y - 3
     );
@@ -859,6 +904,12 @@ function render() {
   drawWaterParcels();
   drawDestinationCisterns();
   drawLevel1Guide(playArea);
+
+  // EMP pulse flash overlay
+  if (gameState.empSystem.pulseFlash > 0) {
+    ctx.fillStyle = `rgba(192, 132, 252, ${gameState.empSystem.pulseFlash * 0.22})`;
+    ctx.fillRect(playArea.x, playArea.y, playArea.width, playArea.height);
+  }
 
   // Play area border
   ctx.strokeStyle = "#58a6ff";
