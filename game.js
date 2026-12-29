@@ -38,6 +38,9 @@ const gameObjects = {
       height: 120,
       angle: 0.35,
       spinPhase: 0,
+      rotationSpeed: 8,
+      direction: 1,
+      state: "pumping",
       active: true,
     },
     {
@@ -48,6 +51,9 @@ const gameObjects = {
       height: 130,
       angle: -0.32,
       spinPhase: 0,
+      rotationSpeed: 8,
+      direction: 1,
+      state: "pumping",
       active: true,
     },
   ],
@@ -118,6 +124,11 @@ window.addEventListener("keydown", (event) => {
         }
       }
       nearest.isOn = !nearest.isOn;
+    }
+  } else if (event.code === "KeyR") {
+    const pump = gameObjects.screwPumps[gameState.selectedPumpIndex];
+    if (pump) {
+      pump.direction *= -1;
     }
   } else if (event.code === "Digit1" && gameObjects.screwPumps[0]) {
     gameObjects.screwPumps[0].active = !gameObjects.screwPumps[0].active;
@@ -207,7 +218,12 @@ function update(deltaTime) {
 
   for (const pump of gameObjects.screwPumps) {
     if (pump.active) {
-      pump.spinPhase = (pump.spinPhase + dt * 8) % (Math.PI * 2);
+      pump.state = pump.direction > 0 ? "pumping" : "reversing";
+      pump.spinPhase =
+        (pump.spinPhase + pump.direction * pump.rotationSpeed * dt + Math.PI * 2) %
+        (Math.PI * 2);
+    } else {
+      pump.state = "idle";
     }
   }
 
@@ -230,16 +246,19 @@ function update(deltaTime) {
 
       if (Math.abs(localX) <= halfW && localY >= -halfH && localY <= halfH) {
         inPump = true;
-        // Center parcel gently toward the screw shaft and lift upward
+        // Center parcel gently toward the screw shaft and move along pump direction
         const nextLocalX = localX * 0.85;
-        const nextLocalY = localY - pumpSpeed * dt;
+        const effectiveSpeed = pumpSpeed * (pump.rotationSpeed / 8) * pump.direction;
+        const nextLocalY = localY - effectiveSpeed * dt;
 
         const worldCos = Math.cos(pump.angle);
         const worldSin = Math.sin(pump.angle);
         parcel.x = pump.x + nextLocalX * worldCos - nextLocalY * worldSin;
         parcel.y = pump.y + nextLocalX * worldSin + nextLocalY * worldCos;
-        parcel.vx = Math.sin(pump.angle) * 40;
-        parcel.vy = -45;
+
+        // Release velocity aligned with pump's rotated axis and direction
+        parcel.vx = Math.sin(pump.angle) * 55 * pump.direction;
+        parcel.vy = -Math.cos(pump.angle) * 55 * pump.direction;
         break;
       }
     }
