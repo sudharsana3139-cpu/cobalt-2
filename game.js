@@ -31,28 +31,36 @@ const environment = {
 const gameObjects = {
   screwPumps: [
     {
-      x: 220,
-      y: 350,
-      width: 28,
-      height: 110,
-      angle: -0.35,
-      spinPhase: 0,
-      active: true,
-    },
-    {
-      x: 680,
-      y: 330,
+      id: "node-1",
+      x: 210,
+      y: 395,
       width: 28,
       height: 120,
       angle: 0.35,
       spinPhase: 0,
-      active: false,
+      active: true,
+    },
+    {
+      id: "node-2",
+      x: 510,
+      y: 235,
+      width: 28,
+      height: 130,
+      angle: -0.32,
+      spinPhase: 0,
+      active: true,
+    },
+  ],
+  connections: [
+    {
+      from: { x: 232, y: 338 },
+      to: { x: 485, y: 295 },
     },
   ],
   waterParcels: [
-    { x: 185, y: 455, radius: 8, vx: 0, vy: 0 },
-    { x: 245, y: 462, radius: 8, vx: 0, vy: 0 },
-    { x: 645, y: 465, radius: 8, vx: 0, vy: 0 },
+    { x: 188, y: 452, radius: 8, vx: 0, vy: 0 },
+    { x: 196, y: 468, radius: 8, vx: 0, vy: 0 },
+    { x: 204, y: 484, radius: 8, vx: 0, vy: 0 },
   ],
   switches: [
     { x: 140, y: 224, width: 28, height: 16, isOn: true, label: "SW-1" },
@@ -152,6 +160,21 @@ function update(deltaTime) {
       parcel.x += parcel.vx * dt;
       parcel.y += parcel.vy * dt;
 
+      // Guide parcels along connecting chutes between nodes
+      for (const conn of gameObjects.connections) {
+        const minX = Math.min(conn.from.x, conn.to.x) - 10;
+        const maxX = Math.max(conn.from.x, conn.to.x) + 10;
+        if (parcel.x >= minX && parcel.x <= maxX) {
+          const t = (parcel.x - conn.from.x) / (conn.to.x - conn.from.x);
+          const chuteY = conn.from.y + t * (conn.to.y - conn.from.y);
+          if (Math.abs(parcel.y + parcel.radius - chuteY) <= 14 && parcel.vy >= -20) {
+            parcel.y = chuteY - parcel.radius;
+            parcel.vy = 0;
+            parcel.vx = 135;
+          }
+        }
+      }
+
       // Collide with mining platforms
       for (const plat of environment.platforms) {
         if (
@@ -180,6 +203,23 @@ function update(deltaTime) {
       } else if (parcel.x + parcel.radius > playArea.x + playArea.width) {
         parcel.x = playArea.x + playArea.width - parcel.radius;
         parcel.vx = -Math.abs(parcel.vx) * 0.5;
+      }
+
+      // Check if parcel reached a destination cistern
+      for (const cistern of gameObjects.destinationCisterns) {
+        if (
+          parcel.x >= cistern.x &&
+          parcel.x <= cistern.x + cistern.width &&
+          parcel.y >= cistern.y &&
+          parcel.y <= cistern.y + cistern.height + 24
+        ) {
+          cistern.fill = Math.min(cistern.target, cistern.fill + 0.04);
+          parcel.x = 192;
+          parcel.y = 460;
+          parcel.vx = 0;
+          parcel.vy = 0;
+          break;
+        }
       }
     }
   }
@@ -351,6 +391,25 @@ function drawWaterChambers() {
   }
 }
 
+function drawConnections() {
+  for (const conn of gameObjects.connections) {
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(conn.from.x, conn.from.y);
+    ctx.lineTo(conn.to.x, conn.to.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(conn.from.x, conn.from.y - 2);
+    ctx.lineTo(conn.to.x, conn.to.y - 2);
+    ctx.stroke();
+  }
+}
+
 function drawScrewPumps() {
   for (const pump of gameObjects.screwPumps) {
     ctx.save();
@@ -510,6 +569,7 @@ function render() {
   drawWaterChambers();
 
   // Game objects & sprites
+  drawConnections();
   drawObstacles();
   drawSwitches();
   drawScrewPumps();
