@@ -69,8 +69,24 @@ const gameObjects = {
     { x: 204, y: 484, radius: 8, vx: 0, vy: 0 },
   ],
   switches: [
-    { x: 140, y: 224, width: 28, height: 16, isOn: true, label: "SW-1" },
-    { x: 740, y: 204, width: 28, height: 16, isOn: false, label: "SW-2" },
+    {
+      x: 140,
+      y: 224,
+      width: 28,
+      height: 16,
+      isOn: true,
+      label: "SW-1",
+      targetPumpIds: ["node-1"],
+    },
+    {
+      x: 740,
+      y: 204,
+      width: 28,
+      height: 16,
+      isOn: true,
+      label: "SW-2",
+      targetPumpIds: ["node-2"],
+    },
   ],
   obstacles: [
     { x: 430, y: 274, width: 42, height: 36, type: "rock" },
@@ -103,6 +119,17 @@ const gameState = {
   keys: new Set(),
 };
 
+function toggleSwitch(sw) {
+  sw.isOn = !sw.isOn;
+  if (sw.targetPumpIds) {
+    for (const pump of gameObjects.screwPumps) {
+      if (sw.targetPumpIds.includes(pump.id)) {
+        pump.active = sw.isOn;
+      }
+    }
+  }
+}
+
 window.addEventListener("keydown", (event) => {
   gameState.keys.add(event.code);
 
@@ -128,7 +155,7 @@ window.addEventListener("keydown", (event) => {
           nearest = sw;
         }
       }
-      nearest.isOn = !nearest.isOn;
+      toggleSwitch(nearest);
     }
   } else if (event.code === "KeyR") {
     const pump = gameObjects.screwPumps[gameState.selectedPumpIndex];
@@ -161,7 +188,7 @@ canvas.addEventListener("click", (event) => {
       pos.y >= sw.y - 6 &&
       pos.y <= sw.y + sw.height + 6
     ) {
-      sw.isOn = !sw.isOn;
+      toggleSwitch(sw);
       return;
     }
   }
@@ -647,11 +674,28 @@ function drawWaterParcels() {
 
 function drawSwitches() {
   for (const sw of gameObjects.switches) {
+    // Faint dashed control wire to linked pump(s)
+    if (sw.targetPumpIds) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = sw.isOn ? "rgba(74, 222, 128, 0.35)" : "rgba(248, 113, 113, 0.25)";
+      ctx.lineWidth = 1.5;
+      for (const pump of gameObjects.screwPumps) {
+        if (sw.targetPumpIds.includes(pump.id)) {
+          ctx.beginPath();
+          ctx.moveTo(sw.x + sw.width / 2, sw.y + 12);
+          ctx.lineTo(pump.x, pump.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // Base pad
     ctx.fillStyle = "#334155";
     ctx.fillRect(sw.x, sw.y + 8, sw.width, 8);
-    ctx.strokeStyle = "#64748b";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = sw.isOn ? "#22c55e" : "#64748b";
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(sw.x, sw.y + 8, sw.width, 8);
 
     // Lever arm
@@ -662,11 +706,28 @@ function drawSwitches() {
     ctx.lineTo(sw.x + (sw.isOn ? sw.width - 4 : 4), sw.y);
     ctx.stroke();
 
-    // Indicator light
+    // Indicator light (with glow when active)
+    if (sw.isOn) {
+      ctx.fillStyle = "rgba(74, 222, 128, 0.35)";
+      ctx.beginPath();
+      ctx.arc(sw.x + sw.width / 2, sw.y + 12, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = sw.isOn ? "#4ade80" : "#f87171";
     ctx.beginPath();
     ctx.arc(sw.x + sw.width / 2, sw.y + 12, 2.5, 0, Math.PI * 2);
     ctx.fill();
+
+    // Clear ON/OFF label
+    ctx.fillStyle = sw.isOn ? "#4ade80" : "#f87171";
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(
+      `${sw.label}: ${sw.isOn ? "ON" : "OFF"}`,
+      sw.x + sw.width / 2,
+      sw.y - 3
+    );
   }
 }
 
